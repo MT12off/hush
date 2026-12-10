@@ -1,0 +1,42 @@
+# Hush — app + coturn on a single Linux VPS.
+#
+#   1. cp .env.example .env    and fill in your domain + TURN secret
+#   2. docker compose up -d --build
+#   3. put Caddy (deploy/Caddyfile) in front for HTTPS
+#
+# The app binds to 127.0.0.1 only: browsers must reach it through the proxy.
+
+services:
+  hush:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3000"
+      TRUST_PROXY: "1"
+    ports:
+      - "127.0.0.1:3000:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  # TURN relay. Host networking keeps the relay's own address handling simple;
+  # it is Linux-only (skip this service if you use a hosted TURN provider).
+  coturn:
+    image: coturn/coturn:latest
+    restart: unless-stopped
+    network_mode: host
+    command: >
+      -n
+      --log-file=stdout
+      --realm=${TURN_REALM:-hush.example.com}
+      --fingerprint
+      --use-auth-secret
+      --static-auth-secret=${TURN_SECRET}
+      --listening-port=3478
+      --min-port=49160
+      --max-port=49200
+      --no-cli
+      --no-multicast-peers

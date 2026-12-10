@@ -1,0 +1,32 @@
+# Render blueprint for the Hush backend (matchmaking + signalling + TURN creds).
+# https://render.com/docs/blueprint-spec
+#
+# Vercel can't host this part reliably (5 minute WebSocket cap on Hobby,
+# per-instance memory, no TURN), so the UI and the server are split.
+
+services:
+  - type: web
+    name: hush-server
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "1"
+      # Set this to your Vercel URL after the frontend is deployed.
+      - key: ALLOWED_ORIGINS
+        sync: false
+      # TURN is still required for reliable calls behind strict NATs.
+      - key: TURN_URLS
+        sync: false
+      - key: TURN_SECRET
+        sync: false
+      - key: RELAY_ONLY
+        value: "0"
+      - key: REPORT_WEBHOOK_URL
+        sync: false

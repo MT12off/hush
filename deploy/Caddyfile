@@ -1,0 +1,26 @@
+# Caddy config for Hush — automatic HTTPS + WebSocket proxying.
+#
+#   1. Point your domain's A/AAAA record at this server.
+#   2. Run: HUSH_DOMAIN=hush.example.com caddy run --config deploy/Caddyfile
+#      (or copy this file to /etc/caddy/Caddyfile)
+#
+# Caddy proxies WebSocket upgrades automatically. Keep the app bound to
+# 127.0.0.1:3000 so it is only reachable through this proxy.
+
+{$HUSH_DOMAIN:hush.example.com} {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	log {
+		# Keep logs short-lived; remove this block or add retention if your
+		# jurisdiction requires otherwise.
+		output stdout
+		format console
+	}
+}

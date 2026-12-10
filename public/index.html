@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#06070b" />
+    <title>Hush — talk to a random stranger, microphone only</title>
+    <meta
+      name="description"
+      content="Get matched with a random stranger and talk. Microphone only: no text chat, no camera, no accounts, nothing recorded."
+    />
+    <meta property="og:title" content="Hush — voice only" />
+    <meta
+      property="og:description"
+      content="Get matched with a random stranger and talk. Microphone only: no text chat, no camera, nothing recorded."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="stylesheet" href="styles.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237dfbd3'/%3E%3Cstop offset='1' stop-color='%237d6bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='16' cy='16' r='14' fill='url(%23g)'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body data-state="idle">
+    <header class="top">
+      <a class="brand" href="/">
+        <span class="brand-dot" aria-hidden="true"></span>
+        Hush
+      </a>
+      <span class="tagline">mic only · no chat</span>
+    </header>
+
+    <main class="stage">
+      <div class="orb-wrap" aria-hidden="true">
+        <div class="halo"></div>
+        <div class="ring ring-1"></div>
+        <div class="ring ring-2"></div>
+        <div class="orb"></div>
+      </div>
+
+      <div class="status" aria-live="polite">
+        <h1 id="statusTitle">Talk to a stranger</h1>
+        <p id="statusLine">Microphone only. No text box, no camera, no history.</p>
+      </div>
+
+      <div class="timer" id="timer" hidden>00:00</div>
+
+      <div class="actions">
+        <button class="btn" id="mainBtn" type="button" disabled>Find a stranger</button>
+      </div>
+
+      <div class="controls" id="controls" hidden>
+        <button class="icon-btn" id="muteBtn" type="button" aria-pressed="false">
+          <svg class="i-mic" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" />
+            <path d="M19 11a7 7 0 0 1-14 0" />
+            <path d="M12 18v3" />
+          </svg>
+          <svg class="i-mic-off" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 9.5V6a3 3 0 0 0-5.6-1.5" />
+            <path d="M9 9.7V12a3 3 0 0 0 4.6 2.6" />
+            <path d="M19 11a7 7 0 0 1-9.9 6.4" />
+            <path d="M5 11a7 7 0 0 0 7 7v3" />
+            <path d="M3 3l18 18" />
+          </svg>
+          <span>Mute</span>
+        </button>
+
+        <button class="icon-btn" id="nextBtn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 5.5 15 12 5 18.5V5.5Z" />
+            <path d="M19 5v14" />
+          </svg>
+          <span>Next</span>
+        </button>
+
+        <button class="icon-btn danger" id="stopBtn" type="button">
+          <svg class="solid" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.99.99 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.7l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 0 0-2.67-1.85.996.996 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9Z"
+            />
+          </svg>
+          <span>End</span>
+        </button>
+      </div>
+
+      <div class="extras" id="extras" hidden>
+        <label class="volume" for="volume">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M11 5 6.5 9H3v6h3.5L11 19V5Z" />
+            <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+            <path d="M18 6a8.5 8.5 0 0 1 0 12" />
+          </svg>
+          <input
+            id="volume"
+            type="range"
+            min="0"
+            max="100"
+            value="100"
+            step="1"
+            aria-label="Stranger volume"
+          />
+        </label>
+        <button class="link-btn" id="reportBtn" type="button">Report</button>
+      </div>
+    </main>
+
+    <footer>
+      <p>
+        <strong>Voice only, by design.</strong> Your audio streams straight to the other person — we
+        never record, store or transcribe it.
+      </p>
+      <p class="fine">Tip: headphones make the call sound cleaner.</p>
+      <p class="legal">
+        <span class="pill">18+</span>
+        <a href="/terms.html">Terms</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="mailto:abuse@yourdomain.com">Report abuse</a>
+      </p>
+    </footer>
+
+    <audio id="remoteAudio" autoplay playsinline></audio>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <dialog id="ageGate" aria-labelledby="gateTitle">
+      <h2 id="gateTitle">Before you jump in</h2>
+      <p class="gate-lead">
+        Hush pairs you with a random adult for a voice-only conversation. You must be 18 or older.
+      </p>
+      <ul>
+        <li><strong>No text, no video</strong> — the mic is the whole interface.</li>
+        <li><strong>Nothing is recorded</strong> by Hush, but never share personal details.</li>
+        <li><strong>You’re in control</strong> — End the call or Report someone instantly.</li>
+      </ul>
+      <div class="gate-actions">
+        <button class="btn" id="gateAccept" type="button">I’m 18 or older</button>
+        <a class="gate-link" href="/terms.html">Terms &amp; Privacy</a>
+      </div>
+    </dialog>
+
+    <noscript>
+      <p class="noscript">Hush needs JavaScript and microphone access to work.</p>
+    </noscript>
+
+    <script src="config.js" defer></script>
+    <script src="app.js" defer></script>
+  </body>
+</html>

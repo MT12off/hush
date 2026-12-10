@@ -1,0 +1,12 @@
+node_modules
+test
+shots
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.md
+deploy
+Dockerfile
+docker-compose.yml
