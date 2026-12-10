@@ -100,30 +100,72 @@ redeploy, or the browser keeps the old value.
 
 ## Step 5 — TURN (do this before sharing with strangers)
 
-Both audio and the `/turn-credentials` endpoint will work without TURN on most
-home networks, but mobile carriers and strict NATs need it.
+Both audio and the `/turn-credentials` endpoint work without TURN on most home
+networks, but mobile carriers and strict NATs need it. This is the difference
+between "works at home" and "works for strangers".
 
-On a small VPS:
+You need a small VPS (any provider, ~$4–5/mo) with a hostname pointing at it,
+e.g. `turn.yourdomain.com`. Then, on that machine:
 
 ```bash
-sudo apt install coturn
-sudo cp deploy/turnserver.conf /etc/turnserver.conf
-# edit /etc/turnserver.conf: realm, static-auth-secret
-sudo systemctl enable --now coturn
+# only needs the repo's deploy/ folder — copy it over or clone the repo
+sudo bash deploy/setup-turn.sh turn.yourdomain.com
 ```
 
-Open `3478/udp`, `3478/tcp` and `49160–49200/udp` in the firewall.
-
-Then on Render set:
+The script installs coturn, detects whether the box is behind NAT, writes
+`/etc/turnserver.conf`, opens the firewall and prints the two values to paste
+into Render:
 
 ```
-TURN_URLS   = turn:turn.yourdomain.com:3478?transport=udp,turn:turn.yourdomain.com:3478?transport=tcp
-TURN_SECRET = <same secret as static-auth-secret>
+TURN_URLS=turn:turn.yourdomain.com:3478?transport=udp,turn:turn.yourdomain.com:3478?transport=tcp
+TURN_SECRET=<generated>
 ```
 
-Redeploy and confirm `/healthz` shows `"turn": true`. During a call,
-`hushStats()` in the browser console will show `relayed: true` when the call
-uses TURN.
+Set them on `hush-signal-mt12off` → Environment, then **Redeploy**.
+
+### Verify it before believing it
+
+Three levels, cheapest first:
+
+```bash
+npm run turn:check          # is the port reachable and really coturn?
+npm run test:turn           # does a real browser call relay through it?
+```
+
+`turn:check` sends the same STUN binding request a browser sends and prints the
+address the server sees. It catches DNS typos, closed firewall ports and a
+stopped coturn. Run it on your own machine, not the server, so it tests the
+path your users take.
+
+`test:turn` starts the app in relay-only mode and runs the full end-to-end call
+(`E2E_RELAY=1`), then asserts the chosen candidate pair is a relay and that
+audio RTP actually flows across it. This is the only test that proves the
+shared secret matches. It needs the repo and Chrome on the machine you run it
+from; TURN_URLS and TURN_SECRET are read from `.env`.
+
+Finally, in a browser during a real call:
+
+```js
+hushStats();   // route.relayed: true means the audio went through coturn
+```
+
+If `relayed` stays `false` on a network that should need TURN, the credentials
+are wrong: `/healthz` would still show `"turn": true` because that only means
+the server *thinks* it issued credentials.
+
+### Notes
+
+- If coturn sits on the same box as a NAT, the script detects it and writes
+  `external-ip=PUBLIC/PRIVATE`. Wrong `external-ip` is the classic
+  "TURN connects then media never arrives" bug.
+- Open **49160–49200/udp** as well as 3478 — relayed media uses that range.
+- Optional TURNS on 5349: set `cert`/`pkey` in `/etc/turnserver.conf`, open
+  5349/tcp and add `turns:turn.yourdomain.com:5349?transport=tcp` to
+  `TURN_URLS`. Useful on networks that block non-HTTPS traffic.
+- `RELAY_ONLY=1` forces every call through TURN. It hides peers' IP addresses
+  and makes quality more predictable, but all audio bandwidth hits the VPS.
+  Only enable it on a relay with a generous bandwidth allowance.
+
 
 ## Step 6 — Before announcing
 

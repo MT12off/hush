@@ -18,6 +18,7 @@ const WebSocket = require('ws');
 const CHROME = 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe';
 const PORT = 3457;
 const CDP = 9333;
+const RELAY = process.env.E2E_RELAY === '1';
 const APP = `http://127.0.0.1:${PORT}/`;
 const SHOTS = path.join(__dirname, '..', 'shots');
 
@@ -101,7 +102,7 @@ const boot = async (tab) => tab.waitFor('window.hushReady === true', 'app boot')
 
 (async () => {
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT) },
+    env: { ...process.env, PORT: String(PORT), ...(RELAY ? { RELAY_ONLY: '1' } : {}) },
     stdio: 'inherit',
   });
 
@@ -140,6 +141,15 @@ const boot = async (tab) => tab.waitFor('window.hushReady === true', 'app boot')
         if (health.ok && version.ok) break;
       } catch {
         await sleep(200);
+      }
+    }
+
+    if (RELAY) {
+      const health = await (await fetch(`http://127.0.0.1:${PORT}/healthz`)).json();
+      if (!health.turn) {
+        throw new Error(
+          'E2E_RELAY=1 needs TURN configured: set TURN_URLS and TURN_SECRET (see .env.example)'
+        );
       }
     }
 
@@ -190,6 +200,11 @@ const boot = async (tab) => tab.waitFor('window.hushReady === true', 'app boot')
     await sleep(1200);
     const packetsAfter = await a.eval('hushStats().then((s) => s.received)');
     if (!(packetsAfter > packetsBefore)) throw new Error('audio RTP stalled mid-call');
+    if (RELAY && !(statsA.route && statsA.route.relayed)) {
+      throw new Error(
+        `expected a relayed TURN candidate pair, got ${JSON.stringify(statsA.route)} — coturn reachable? credentials valid?`
+      );
+    }
     console.log(
       'audio:',
       JSON.stringify({

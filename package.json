@@ -7,8 +7,10 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node test/smoke.js",
-    "test:e2e": "node test/e2e.js"
+    "test": "node test/smoke.js && node test/turn-check.js",
+    "test:e2e": "node test/e2e.js",
+    "test:turn": "node test/turn-e2e.js",
+    "turn:check": "node scripts/check-turn.js"
   },
   "engines": {
     "node": ">=18"

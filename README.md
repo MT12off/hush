@@ -51,10 +51,15 @@ allow the mic. To try it alone, open the page in two tabs and click
 ```bash
 npm test          # pairing, relay, limits, cooldown, reports, TURN creds
 npm run test:e2e  # real Chrome + fake mic: 3 tabs through a real WebRTC call
+npm run turn:check  # is the TURN server reachable and really coturn?
+npm run test:turn   # relay-only call: proves coturn + credentials work
 ```
 
 `test/e2e.js` expects Chrome at the default Windows install path and uses
 `--use-fake-device-for-media-stream`, so no microphone is required.
+
+`turn:check` and `test:turn` need a real TURN server; see
+[DEPLOY.md step 5](DEPLOY.md). Everything else runs offline.
 
 ## Configuration
 
@@ -109,6 +114,16 @@ Built-in mitigations in this version:
 Still the most common real-world cause of bad audio on a public deployment is
 **missing TURN**. STUN-only works on most home networks, but mobile carriers
 and strict NATs need the relay.
+
+Two commands tell you exactly where you stand:
+
+```bash
+npm run turn:check   # port open, DNS right, coturn answering (run from your PC)
+npm run test:turn    # a real relay-only call, with RTP flowing through TURN
+```
+
+`deploy/setup-turn.sh` installs and configures coturn in one step. Details in
+[DEPLOY.md step 5](DEPLOY.md).
 
 ## Deploying
 
