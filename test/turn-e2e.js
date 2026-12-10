@@ -23,14 +23,19 @@ if (!process.env.TURN_URLS || !process.env.TURN_SECRET) {
   }
 }
 
-if (!process.env.TURN_URLS || !process.env.TURN_SECRET) {
+const COTURN = Boolean(process.env.TURN_URLS && process.env.TURN_SECRET);
+const CLOUDFLARE = Boolean(process.env.CF_TURN_KEY_ID && process.env.CF_TURN_TOKEN);
+
+if (!COTURN && !CLOUDFLARE) {
   console.error(
     [
       'TURN is not configured, so there is nothing to relay through.',
       '',
-      'Set these first (see .env.example and DEPLOY.md step 5):',
-      '  TURN_URLS=turn:your-turn-host:3478?transport=udp',
-      '  TURN_SECRET=<the static-auth-secret from coturn>',
+      'Set one of these first (see .env.example and DEPLOY.md step 5):',
+      '  coturn:     TURN_URLS=turn:your-turn-host:3478?transport=udp',
+      '              TURN_SECRET=<static-auth-secret from coturn>',
+      '  cloudflare: CF_TURN_KEY_ID=<key id>',
+      '              CF_TURN_TOKEN=<api token>',
       '',
       'Check reachability first: npm run turn:check',
     ].join('\n')

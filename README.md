@@ -122,8 +122,14 @@ npm run turn:check   # port open, DNS right, coturn answering (run from your PC)
 npm run test:turn    # a real relay-only call, with RTP flowing through TURN
 ```
 
-`deploy/setup-turn.sh` installs and configures coturn in one step. Details in
-[DEPLOY.md step 5](DEPLOY.md).
+For the relay itself there are two free-of-charge paths:
+
+- **Cloudflare TURN** — managed, 1 TB/month free, nothing to run. Set
+  `CF_TURN_KEY_ID` + `CF_TURN_TOKEN` and the server mints credentials per call.
+- **Your own coturn** — `deploy/setup-turn.sh` installs and configures it in one
+  step on any VPS.
+
+Both are documented in [DEPLOY.md step 5](DEPLOY.md).
 
 ## Deploying
 

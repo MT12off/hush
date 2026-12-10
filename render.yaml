@@ -29,6 +29,12 @@ services:
       - key: ALLOWED_ORIGINS
         value: https://hush-swart-one.vercel.app
       # TURN is still required for reliable calls behind strict NATs.
+      # Preferred: Cloudflare's managed TURN (free tier, 1 TB/month).
+      - key: CF_TURN_KEY_ID
+        sync: false
+      - key: CF_TURN_TOKEN
+        sync: false
+      # Alternative: your own coturn box (deploy/setup-turn.sh).
       - key: TURN_URLS
         sync: false
       - key: TURN_SECRET

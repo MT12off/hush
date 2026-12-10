@@ -188,7 +188,13 @@ function collectTargets() {
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  const raw = args.length ? args : fromEnv;
+  // Cloudflare's managed TURN answers STUN on its anycast UDP endpoint; the
+  // TCP/TLS ports there need real credentials, so they aren't a useful probe.
+  const fromCloudflare =
+    process.env.CF_TURN_KEY_ID || process.env.CF_TURN_TOKEN
+      ? ['turn:turn.cloudflare.com:3478?transport=udp']
+      : [];
+  const raw = args.length ? args : fromEnv.length ? fromEnv : fromCloudflare;
   return raw.map(parseTurnUrl).filter(Boolean);
 }
 
@@ -232,12 +238,21 @@ function collectTargets() {
   }
 
   if (failed) {
+    const managed = targets.some((t) => /\.cloudflare\.com$/i.test(t.host));
     console.log('');
-    console.log('Things to check on the TURN box:');
-    console.log('  - coturn running:   systemctl status coturn');
-    console.log('  - firewall open:    3478/udp, 3478/tcp, and the relay range (49160-49200/udp)');
-    console.log('  - external-ip set if the VPS is behind NAT');
-    console.log('  - DNS points at the TURN box, not the app server');
+    if (managed) {
+      console.log('Cloudflare TURN unreachable from this network.');
+      console.log('  - UDP 3478 is the main path; some corporate networks block it');
+      console.log('  - check the TURN key/token in the dashboard');
+      console.log('  - relayed audio only kicks in when a direct path fails, so a');
+      console.log('    failure here is not always visible in a local test');
+    } else {
+      console.log('Things to check on the TURN box:');
+      console.log('  - coturn running:   systemctl status coturn');
+      console.log('  - firewall open:    3478/udp, 3478/tcp, and the relay range (49160-49200/udp)');
+      console.log('  - external-ip set if the VPS is behind NAT');
+      console.log('  - DNS points at the TURN box, not the app server');
+    }
     process.exit(1);
   }
 

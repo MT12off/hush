@@ -104,8 +104,43 @@ Both audio and the `/turn-credentials` endpoint work without TURN on most home
 networks, but mobile carriers and strict NATs need it. This is the difference
 between "works at home" and "works for strangers".
 
-You need a small VPS (any provider, ~$4–5/mo) with a hostname pointing at it,
-e.g. `turn.yourdomain.com`. Then, on that machine:
+Two providers are supported. **Both have a free path** — pick one.
+
+### Option A — Cloudflare TURN (free, nothing to run)
+
+Cloudflare's managed TURN gives 1 TB/month of relayed traffic at no cost, which
+is far more than a small voice site uses. Nothing to install, no VPS.
+
+1. Cloudflare dashboard → **Realtime** → **TURN** → create a TURN key.
+2. Create an API token that can mint credentials for that key.
+3. In Render, on `hush-signal-mt12off` → Environment, set:
+
+   ```
+   TURN_PROVIDER = cloudflare
+   CF_TURN_KEY_ID = <key id>
+   CF_TURN_TOKEN  = <api token>
+   ```
+
+4. Redeploy. `/healthz` now reports `"turnProvider":"cloudflare"`.
+
+The server mints short-lived credentials per call and caches them briefly, so a
+burst of joins doesn't hammer the API. If Cloudflare's API is down, the app
+falls back to STUN-only instead of failing the match.
+
+Verification:
+
+```bash
+npm run turn:check -- turn:turn.cloudflare.com:3478
+npm run test:turn      # with TURN_URLS/TURN_SECRET unset this skips; see below
+```
+
+`test:turn` runs the app in relay-only mode and asserts the call actually
+relayed, so it works for either provider: set `TURN_URLS`+`TURN_SECRET` (coturn)
+or `CF_TURN_KEY_ID`+`CF_TURN_TOKEN` (Cloudflare) in `.env` first.
+
+### Option B — your own coturn (a VPS, ~$5/mo)
+
+Point a hostname (e.g. `turn.yourdomain.com`) at the VPS, then on that machine:
 
 ```bash
 # only needs the repo's deploy/ folder — copy it over or clone the repo

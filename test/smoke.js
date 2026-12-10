@@ -8,6 +8,7 @@
  */
 
 const assert = require('node:assert');
+const http = require('node:http');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const WebSocket = require('ws');
@@ -202,6 +203,72 @@ const limitServer = startServer(LIMIT_PORT, { MAX_CONNECTIONS_PER_IP: '2' });
   const health = await fetch(`http://127.0.0.1:${PORT}/healthz`).then((r) => r.json());
   assert.strictEqual(health.ok, true);
   assert.strictEqual(health.turn, true);
+  assert.strictEqual(health.turnProvider, 'coturn');
+
+  /* ---------- Cloudflare TURN provider (free managed relay) ---------- */
+
+  let cfCalls = 0;
+  const cfApi = http.createServer((req, res) => {
+    cfCalls += 1;
+    assert.strictEqual(req.url, '/v1/turn/keys/key123/credentials/generate');
+    assert.strictEqual(req.headers.authorization, 'Bearer token-abc');
+    res.setHeader('content-type', 'application/json');
+    res.end(
+      JSON.stringify({
+        iceServers: {
+          urls: ['turn:turn.cloudflare.com:3478?transport=udp', 'stun:stun.cloudflare.com:3478'],
+          username: 'cf-user',
+          credential: 'cf-pass',
+        },
+      })
+    );
+  });
+  await new Promise((resolve) => cfApi.listen(3458, '127.0.0.1', resolve));
+
+  const cfServer = startServer(3459, {
+    TURN_PROVIDER: 'cloudflare',
+    CF_TURN_KEY_ID: 'key123',
+    CF_TURN_TOKEN: 'token-abc',
+    CF_TURN_API_BASE: 'http://127.0.0.1:3458',
+    ALLOWED_ORIGINS: '',
+  });
+  // Points at a closed port: minting must fail soft, not break matching.
+  const brokenServer = startServer(3461, {
+    TURN_PROVIDER: 'cloudflare',
+    CF_TURN_KEY_ID: 'key123',
+    CF_TURN_TOKEN: 'token-abc',
+    CF_TURN_API_BASE: 'http://127.0.0.1:1',
+    ALLOWED_ORIGINS: '',
+  });
+  await sleep(900);
+
+  const cfHealth = await fetch('http://127.0.0.1:3459/healthz').then((r) => r.json());
+  assert.strictEqual(cfHealth.turn, true);
+  assert.strictEqual(cfHealth.turnProvider, 'cloudflare');
+
+  const cfCreds = await fetch('http://127.0.0.1:3459/turn-credentials').then((r) => r.json());
+  const cfTurn = cfCreds.iceServers.find((s) => Array.isArray(s.urls));
+  assert.ok(cfTurn, 'cloudflare provider returns TURN servers');
+  assert.deepStrictEqual(cfTurn.urls, [
+    'turn:turn.cloudflare.com:3478?transport=udp',
+    'stun:stun.cloudflare.com:3478',
+  ]);
+  assert.strictEqual(cfTurn.username, 'cf-user');
+  assert.strictEqual(cfTurn.credential, 'cf-pass');
+
+  // Second call is served from cache — no extra API traffic.
+  await fetch('http://127.0.0.1:3459/turn-credentials');
+  assert.strictEqual(cfCalls, 1, 'cloudflare credentials are cached');
+
+  const broken = await fetch('http://127.0.0.1:3461/turn-credentials');
+  assert.strictEqual(broken.status, 200, 'a TURN API outage still yields STUN config');
+  const brokenCreds = await broken.json();
+  assert.ok(brokenCreds.iceServers.length > 0);
+  assert.ok(!brokenCreds.iceServers.some((s) => s.username), 'no bogus TURN creds on failure');
+
+  cfApi.close();
+  cfServer.kill();
+  brokenServer.kill();
 
   await closeAll([d, e]);
 

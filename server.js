@@ -47,8 +47,38 @@ const STUN_URLS = toList(process.env.STUN_URLS, [
 const TURN_URLS = toList(process.env.TURN_URLS);
 const TURN_SECRET = process.env.TURN_SECRET || '';
 const TURN_TTL_SECONDS = Math.max(300, Number(process.env.TURN_TTL) || 3600);
+
+/**
+ * TURN credentials come from one of two providers:
+ *
+ *   coturn (default) — self-hosted relay, authenticated with HMAC credentials
+ *                      derived from TURN_SECRET (coturn's use-auth-secret).
+ *   cloudflare       — Cloudflare's managed TURN. Free tier covers 1 TB/month,
+ *                      nothing to run. Credentials are minted per call through
+ *                      their API using a key id + API token.
+ *
+ * Pick with TURN_PROVIDER=coturn|cloudflare|none; it defaults to whichever is
+ * configured.
+ */
+const CF_TURN_KEY_ID = process.env.CF_TURN_KEY_ID || '';
+const CF_TURN_TOKEN = process.env.CF_TURN_TOKEN || '';
+const CF_TURN_API_BASE = (process.env.CF_TURN_API_BASE || 'https://rtc.live.cloudflare.com').replace(
+  /\/+$/,
+  ''
+);
+const CF_TURN_READY = Boolean(CF_TURN_KEY_ID && CF_TURN_TOKEN);
 const RELAY_ONLY = isFlag(process.env.RELAY_ONLY);
-const TURN_READY = Boolean(TURN_SECRET && TURN_URLS.length);
+
+const TURN_PROVIDER = (() => {
+  const explicit = String(process.env.TURN_PROVIDER || '').trim().toLowerCase();
+  if (explicit === 'none') return 'none';
+  if (explicit === 'cloudflare') return CF_TURN_READY ? 'cloudflare' : 'none';
+  if (explicit === 'coturn') return TURN_SECRET && TURN_URLS.length ? 'coturn' : 'none';
+  if (CF_TURN_READY) return 'cloudflare';
+  return TURN_SECRET && TURN_URLS.length ? 'coturn' : 'none';
+})();
+
+const TURN_READY = TURN_PROVIDER !== 'none';
 
 const REMATCH_COOLDOWN_MS = Math.max(2000, Number(process.env.REMATCH_COOLDOWN_MS) || 8000);
 const MAX_SOCKETS = Math.max(10, Number(process.env.MAX_CONNECTIONS) || 5000);
@@ -127,17 +157,63 @@ const isAllowedOrigin = (origin, host) => {
 
 const originAllowed = (req) => isAllowedOrigin(req.headers.origin, req.headers.host);
 
-const buildIceConfig = () => {
+const buildIceConfig = async () => {
   const iceServers = STUN_URLS.map((urls) => ({ urls }));
-  if (TURN_READY) {
+  if (TURN_PROVIDER === 'coturn') {
     // coturn "use-auth-secret": username is "<expiry>:<label>", credential is
     // base64(HMAC-SHA1(secret, username)). Credentials expire on their own.
     const username = `${Math.floor(Date.now() / 1000) + TURN_TTL_SECONDS}:hush`;
     const credential = crypto.createHmac('sha1', TURN_SECRET).update(username).digest('base64');
     iceServers.push({ urls: TURN_URLS, username, credential });
+  } else if (TURN_PROVIDER === 'cloudflare') {
+    const turn = await cloudflareIceServers();
+    if (turn) iceServers.push(turn);
   }
-  return { iceServers, relayOnly: RELAY_ONLY && TURN_READY };
+  return { iceServers, relayOnly: RELAY_ONLY && TURN_READY, provider: TURN_PROVIDER };
 };
+
+/**
+ * Cloudflare TURN credentials. Cached for a minute of the credential lifetime
+ * so a burst of joins doesn't hammer their API, but never long enough to hand
+ * out an expired credential.
+ */
+let cfCache = { at: 0, server: null };
+
+async function cloudflareIceServers() {
+  const ttl = Math.max(300, Math.min(TURN_TTL_SECONDS, 86_400));
+  const freshFor = Math.max(30, Math.min(ttl / 2, 600));
+  if (cfCache.server && Date.now() - cfCache.at < freshFor * 1000) return cfCache.server;
+
+  try {
+    const res = await fetch(
+      `${CF_TURN_API_BASE}/v1/turn/keys/${encodeURIComponent(
+        CF_TURN_KEY_ID
+      )}/credentials/generate`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${CF_TURN_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ttl }),
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!res.ok) throw new Error(`cloudflare ${res.status}`);
+    const data = await res.json();
+    const ice = data && data.iceServers;
+    const urls = ice && (Array.isArray(ice.urls) ? ice.urls : [ice.urls]).filter(Boolean);
+    if (!urls || !urls.length || !ice.username) throw new Error('malformed response');
+
+    cfCache = { at: Date.now(), server: { urls, username: ice.username, credential: ice.credential } };
+    return cfCache.server;
+  } catch (err) {
+    // Never fail a match because the relay API hiccuped: calls still work over
+    // STUN for most networks, just not behind strict NATs.
+    console.warn('[hush] cloudflare TURN credential failed:', err.message);
+    return cfCache.server && Date.now() - cfCache.at < ttl * 1000 ? cfCache.server : null;
+  }
+}
 
 /* ------------------------------------------------------------------ */
 /* App                                                                 */
@@ -209,15 +285,16 @@ app.get('/healthz', (_req, res) => {
     waiting: queue.length,
     pairs: partner.size / 2,
     turn: TURN_READY,
+    turnProvider: TURN_PROVIDER,
   });
 });
 
-app.get('/turn-credentials', (req, res) => {
+app.get('/turn-credentials', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!hit(ipCredFetches, clientIp(req), 60, 60_000)) {
     return res.status(429).json({ error: 'too many requests' });
   }
-  return res.json(buildIceConfig());
+  return res.json(await buildIceConfig());
 });
 
 /* ------------------------------------------------------------------ */
@@ -464,7 +541,11 @@ const cleanup = setInterval(() => {
 
 server.listen(PORT, () => {
   console.log(`Hush is live at http://localhost:${PORT}`);
-  console.log(`[hush] turn: ${TURN_READY ? 'enabled' : 'not configured'} · relay-only: ${RELAY_ONLY && TURN_READY}`);
+  console.log(
+    `[hush] turn: ${TURN_PROVIDER === 'none' ? 'not configured' : TURN_PROVIDER} · relay-only: ${
+      RELAY_ONLY && TURN_READY
+    }`
+  );
 });
 
 function shutdown(signal) {
