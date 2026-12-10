@@ -9,4 +9,6 @@
 //   window.HUSH_SIGNAL_URL = 'https://hush.onrender.com';
 //
 // Then add the UI's origin to ALLOWED_ORIGINS on the server.
-window.HUSH_SIGNAL_URL = '';
+// Set this to the deployed Node backend. Ignored on localhost so `npm start`
+// always talks to your own machine.
+window.HUSH_SIGNAL_URL = 'https://hush-signal-mt12off.onrender.com';

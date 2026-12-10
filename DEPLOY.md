@@ -34,65 +34,69 @@ keeps a process alive.
 
 ## Step 1 — GitHub
 
-From the project folder:
+Already done: <https://github.com/MT12off/hush> (public, `main`).
+
+To push later changes:
 
 ```bash
-git init
 git add -A
-git commit -m "Hush: voice-only stranger chat"
+git commit -m "…"
+git push
 ```
 
-Create the repo (needs GitHub CLI or the website):
+The Vercel project is not Git-connected (that needs Vercel↔GitHub account
+linking), so deploy with the CLI after pushing:
 
 ```bash
-gh repo create hush --private --source=. --push
+vercel deploy --prod --yes
 ```
 
-Then set up auth once:
+## Step 2 — Backend on Render (one click)
 
-```bash
-gh auth login
+Open:
+
+<https://render.com/deploy?repo=https://github.com/MT12off/hush>
+
+Sign in with GitHub (free), approve the repo, click **Apply**. It reads
+`render.yaml` and creates `hush-signal-mt12off` with `ALLOWED_ORIGINS` already
+set to the Vercel site.
+
+That gives you `https://hush-signal-mt12off.onrender.com`. Check:
+
+```
+https://hush-signal-mt12off.onrender.com/healthz  →  {"ok":true,...}
 ```
 
-## Step 2 — Backend on Render
+If Render says the name is taken it appends a suffix (e.g.
+`hush-signal-mt12off-a1b2`). In that case edit `public/config.js`, commit, and
+let Vercel redeploy.
 
-1. Push the repo to GitHub.
-2. In Render: **New → Blueprint**, pick the repo. It reads `render.yaml` and
-   creates `hush-server`.
-3. Set the prompted env vars (or leave them for now):
-   - `ALLOWED_ORIGINS` — your Vercel URL, e.g. `https://hush.vercel.app`
-   - `TURN_URLS`, `TURN_SECRET` — see Step 5
-   - `REPORT_WEBHOOK_URL` — optional Discord/Slack webhook
-4. Deploy. Note the URL: `https://hush-server-xxxx.onrender.com`.
-5. Check `https://hush-server-xxxx.onrender.com/healthz` → `{"ok":true,...}`.
-
-Free Render services sleep after inactivity, so the first connection may take
-~50s to wake. Fine for testing, not for launch.
+Free Render services sleep after ~15 minutes idle. The app retries for ~60s and
+shows "Waking up the server…" while it boots, so the first visitor just waits a
+little. Upgrade to Starter (~$7/mo) to keep it always-on.
 
 ## Step 3 — Point the UI at the backend
 
-Edit `public/config.js`:
+`public/config.js` currently holds:
 
 ```js
-window.HUSH_SIGNAL_URL = 'https://hush-server-xxxx.onrender.com';
+window.HUSH_SIGNAL_URL = 'https://hush-signal-mt12off.onrender.com';
 ```
 
-(No trailing slash.) Commit and push.
-
-Locally this file can stay empty — that makes the UI talk to `localhost:3000`.
+Change it if your Render URL differs (no trailing slash). On `localhost` this
+value is ignored, so `npm start` keeps talking to your own machine.
 
 ## Step 4 — Frontend on Vercel
 
-1. **Add New → Project**, import the repo.
-2. Framework preset: **Other**. Build command: leave empty.
-   Output directory: `public` (already set in `vercel.json`).
-3. Deploy. You get `https://hush-xxxx.vercel.app`.
-4. Go back to Render → `hush-server` → Environment → set
-   `ALLOWED_ORIGINS=https://hush-xxxx.vercel.app` and redeploy.
+Already deployed: <https://hush-swart-one.vercel.app>
 
-Open the Vercel URL in two tabs and click **Find a stranger**; you should get
-matched. If the console shows a WebSocket 403, the `ALLOWED_ORIGINS` value is
-wrong or you didn't redeploy.
+```bash
+vercel deploy --prod --yes
+```
+
+`vercel.json` sets the output directory (`public`), a CSP that allows mic
+access, and `no-cache` on `config.js`. After changing `config.js` you must
+redeploy, or the browser keeps the old value.
 
 ## Step 5 — TURN (do this before sharing with strangers)
 

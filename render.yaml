@@ -3,12 +3,19 @@
 #
 # Vercel can't host this part reliably (5 minute WebSocket cap on Hobby,
 # per-instance memory, no TURN), so the UI and the server are split.
+#
+# One-click deploy: https://render.com/deploy?repo=https://github.com/MT12off/hush
+# The service name below determines the public URL:
+#   https://hush-signal-mt12off.onrender.com
+# If Render reports the name is taken it appends a suffix — then update
+# public/config.js with the real URL it shows you.
 
 services:
   - type: web
-    name: hush-server
+    name: hush-signal-mt12off
     runtime: node
     plan: free
+    region: frankfurt
     buildCommand: npm ci
     startCommand: node server.js
     healthCheckPath: /healthz
@@ -18,9 +25,9 @@ services:
         value: "22"
       - key: TRUST_PROXY
         value: "1"
-      # Set this to your Vercel URL after the frontend is deployed.
+      # The Vercel frontend that is allowed to open sockets and fetch TURN creds.
       - key: ALLOWED_ORIGINS
-        sync: false
+        value: https://hush-swart-one.vercel.app
       # TURN is still required for reliable calls behind strict NATs.
       - key: TURN_URLS
         sync: false

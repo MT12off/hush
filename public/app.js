@@ -11,10 +11,19 @@ const $ = (id) => document.getElementById(id);
 
 /**
  * Optional separate backend, configured in public/config.js. When empty, the
- * app talks to the host that served the page.
+ * app talks to the host that served the page. On localhost the configured URL
+ * is ignored so `npm start` keeps using the local server.
  */
-const SIGNAL_BASE =
-  typeof window.HUSH_SIGNAL_URL === 'string' ? window.HUSH_SIGNAL_URL.replace(/\/+$/, '') : '';
+const SIGNAL_BASE = (() => {
+  const configured =
+    typeof window.HUSH_SIGNAL_URL === 'string' ? window.HUSH_SIGNAL_URL.replace(/\/+$/, '') : '';
+  if (!configured) return '';
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
+  if (local) return '';
+  // A page opened from disk has no server of its own either.
+  if (location.protocol === 'file:') return configured;
+  return configured === location.origin ? '' : configured;
+})();
 const apiUrl = (path) => (SIGNAL_BASE ? `${SIGNAL_BASE}${path}` : path);
 
 const ui = {
@@ -61,6 +70,7 @@ const SPEAKING_THRESHOLD = 0.09;
 const DROP_GRACE_MS = 6000;
 
 let socket = null;
+let suppressDropNotice = false;
 let pc = null;
 let peerId = null;
 let localStream = null;
@@ -412,6 +422,9 @@ function connectSocket() {
   ws.addEventListener('close', () => {
     if (socket === ws) socket = null;
 
+    // Ignore drops caused by our own retry loop; it reports failures itself.
+    if (suppressDropNotice) return;
+
     // Once WebRTC is connected the media path no longer needs the server.
     if (pc && pc.connectionState === 'connected') {
       toast('Matchmaking went offline — your call is still connected.');
@@ -430,6 +443,34 @@ function connectSocket() {
     ws.addEventListener('open', () => resolve(ws), { once: true });
     ws.addEventListener('error', () => reject(new Error('socket error')), { once: true });
   });
+}
+
+/**
+ * Free-tier hosts (Render, Fly) stop the process after a few idle minutes, so
+ * the first visitor waits for a cold start. Retry for about a minute before
+ * telling anyone the server is down.
+ */
+async function connectSocketWithRetry(onRetry) {
+  const waits = [0, 1500, 2500, 4000, 6000, 8000, 12000, 12000, 12000];
+  let lastError = null;
+  suppressDropNotice = true;
+  try {
+    for (let attempt = 0; attempt < waits.length; attempt += 1) {
+      if (waits[attempt]) {
+        if (onRetry) onRetry(attempt);
+        await new Promise((resolve) => setTimeout(resolve, waits[attempt]));
+      }
+      if (state === 'idle') throw new Error('cancelled');
+      try {
+        return await connectSocket();
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError || new Error('socket error');
+  } finally {
+    suppressDropNotice = false;
+  }
 }
 
 async function onSocketMessage(event) {
@@ -791,11 +832,18 @@ async function start() {
     if (!micOk) return;
 
     setState('searching', COPY.searchingTitle, COPY.searchingLine);
-    await connectSocket();
+    await connectSocketWithRetry(() =>
+      setState(
+        'searching',
+        'Waking up the server…',
+        'The free server sleeps when nobody is around. Give it a few seconds.'
+      )
+    );
     send({ type: 'join' });
-  } catch {
+  } catch (err) {
     releaseMic();
     closePeer();
+    if (err && err.message === 'cancelled') return; // user hit stop mid-retry
     setState('idle', COPY.idleTitle, COPY.idleLine);
     toast('Can’t reach the server. Is it running?');
   } finally {
@@ -816,10 +864,13 @@ async function nextStranger() {
   setState('searching', COPY.searchingNewTitle, COPY.searchingLine);
 
   try {
-    await connectSocket();
+    await connectSocketWithRetry(() =>
+      setState('searching', 'Waking up the server…', 'Reconnecting. This can take a moment.')
+    );
     send({ type: 'next' });
-  } catch {
+  } catch (err) {
     releaseMic();
+    if (err && err.message === 'cancelled') return;
     setState('idle', 'Connection lost', 'The server is unreachable. Try again in a moment.');
     toast('Disconnected from the matchmaking server.');
   }
