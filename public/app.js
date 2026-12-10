@@ -86,6 +86,8 @@ let state = 'idle';
 let callTimer = null;
 let callStartedAt = 0;
 let dropTimer = null;
+let qualityTimer = null;
+let qualityWarned = false;
 let toastTimer = null;
 let smoothLocal = 0;
 let smoothRemote = 0;
@@ -624,6 +626,7 @@ function createPeer(initiator = false) {
         setState('in-call', COPY.liveTitle, COPY.liveLine);
         startTimer();
       }
+      startQualityWatch(conn);
     } else if (status === 'failed') {
       scheduleRecovery(conn, 0);
     } else if (status === 'disconnected') {
@@ -641,10 +644,10 @@ function createPeer(initiator = false) {
 }
 
 /** Call window.hushStats() in the console during a call to see audio health. */
-window.hushStats = async function hushStats() {
-  if (!pc) return { state, inCall: false, note: 'No active peer connection.' };
+async function collectStats(conn) {
+  if (!conn) return { state, inCall: false, note: 'No active peer connection.' };
 
-  const report = await pc.getStats();
+  const report = await conn.getStats();
   const candidates = new Map();
   let inbound = null;
   let pair = null;
@@ -673,8 +676,8 @@ window.hushStats = async function hushStats() {
 
   const summary = {
     state,
-    connection: pc.connectionState,
-    ice: pc.iceConnectionState,
+    connection: conn.connectionState,
+    ice: conn.iceConnectionState,
     rttMs: pair && pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null,
     route: null,
     received: null,
@@ -705,9 +708,47 @@ window.hushStats = async function hushStats() {
     summary.jitterMs = inbound.jitter != null ? Math.round(inbound.jitter * 1000) : null;
   }
 
+  return summary;
+}
+
+window.hushStats = async function hushStats() {
+  const summary = await collectStats(pc);
   console.table(summary);
   return summary;
 };
+
+/**
+ * Watch call health in the background. Bad audio is usually packet loss or
+ * jitter, so say it once instead of leaving people wondering whether it's them.
+ */
+function stopQualityWatch() {
+  if (qualityTimer) clearInterval(qualityTimer);
+  qualityTimer = null;
+}
+
+function startQualityWatch(conn) {
+  stopQualityWatch();
+  qualityWarned = false;
+
+  qualityTimer = setInterval(async () => {
+    if (conn !== pc || conn.connectionState !== 'connected') return;
+
+    const stats = await collectStats(conn).catch(() => null);
+    if (!stats || qualityWarned) return;
+
+    const lossy = stats.lossPercent != null && stats.lossPercent > 5;
+    const jittery = stats.jitterMs != null && stats.jitterMs > 60;
+    if (!lossy && !jittery) return;
+
+    qualityWarned = true;
+    console.warn('hush: poor audio path', stats);
+    toast(
+      stats.route && stats.route.relayed
+        ? 'Weak signal — the audio may break up. Moving closer to the router helps.'
+        : 'Choppy connection — audio may cut out. Switching networks usually fixes it.'
+    );
+  }, 5000);
+}
 
 async function beginPeer(initiator, id) {
   closePeer();
@@ -779,6 +820,7 @@ function closePeer() {
   peerId = null;
   clearTimeout(dropTimer);
   stopTimer();
+  stopQualityWatch();
   ui.timer.hidden = true;
 
   if (pc) {

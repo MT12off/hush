@@ -98,6 +98,8 @@ loss and packet counts. Reading it:
 
 Built-in mitigations in this version:
 
+- A background watchdog samples packet loss and jitter every 5s and warns
+  (once) when the call actually sounds bad, instead of leaving people guessing.
 - 200 ms jitter buffer target on the receiving side (smooths stutter at the
   cost of a little latency).
 - Audio sender marked high priority, capped at 64 kbps.
