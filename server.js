@@ -196,7 +196,9 @@ app.use(
     extensions: ['html'],
     maxAge: '1h',
     setHeaders(res, filePath) {
-      if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      if (filePath.endsWith('.html') || filePath.endsWith('config.js')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
     },
   })
 );
